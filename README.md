@@ -1,117 +1,118 @@
-# SQRT speak — codec LPC in tempo reale (Speak & Spell, vocoder, talkbox)
+# SQRT speak — real-time LPC codec (Speak & Spell, vocoder, talkbox)
 
 ## Download
 
-Gli zip pronti da installare (macOS universale Intel + Apple Silicon, Windows 64 bit) sono nella pagina
-**Releases** di questa repo. Ogni push su `main` ricompila tutto (tab **Actions**); per una nuova release basta
-creare un tag `vX.Y.Z` (es. `git tag v1.0.0 && git push --tags`). Istruzioni di installazione nel file LEGGIMI dentro lo zip.
+Ready-to-install zips (macOS universal Intel + Apple Silicon, Windows 64-bit) are on this repository's
+**Releases** page. Every push to `main` rebuilds everything (**Actions** tab); to publish a new release just
+push a tag `vX.Y.Z` (e.g. `git tag v1.0.0 && git push --tags`). Installation steps are in the README file inside the zip.
 
+JUCE audio effect (AU, VST3, Standalone) with MIDI input. It analyses the incoming audio (pitch, level,
+voiced/unvoiced and formants), throws the audio away and rebuilds it with an oscillator, noise and a
+lattice filter, like the TI talking chips of the '80s. Dependency-free C++17 DSP engine (`src/`).
 
-Effetto audio JUCE (AU, VST3, Standalone) con ingresso MIDI. Analizza l'audio che entra (pitch, volume,
-voiced/unvoiced e formanti), butta via l'audio e lo ricostruisce con un oscillatore, del rumore e un filtro
-a reticolo (lattice), come i chip parlanti TI degli anni '80. Motore DSP in C++17 senza dipendenze (`src/`).
-
-## Compilare e installare (Mac)
+## Building
 
 ```
-cd ~/Desktop/SQRT_speak
-cmake -B build -DCMAKE_BUILD_TYPE=Release -DJUCE_DIR=$HOME/Desktop/VST_artifacts/build/_deps/juce-src
+cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release -j4 --target SqrtSpeak_AU SqrtSpeak_VST3 SqrtSpeak_Standalone
 ```
 
-Senza `-DJUCE_DIR` scarica JUCE 8.0.4 la prima volta. A fine build il plugin viene copiato in
-`~/Library/Audio/Plug-Ins/Components` (AU, tipo "effetto con MIDI", aumf Sqsp Stpl) e `~/Library/Audio/Plug-Ins/VST3`.
-Test del motore: target `engine_test` (stampa PASS/FAIL), demo: `render_demo voce.wav cartella/`.
+JUCE 8.0.4 is downloaded on the first configure (or pass `-DJUCE_DIR=/path/to/JUCE` to reuse a local checkout).
+After the build the plugin is copied to `~/Library/Audio/Plug-Ins/Components` (AU, type "music effect", aumf Sqsp Stpl)
+and `~/Library/Audio/Plug-Ins/VST3` (on Windows: `C:\Program Files\Common Files\VST3`); `-DSQSP_COPY_PLUGIN=OFF` disables that.
+On Windows drop the `_AU` target. For a universal Mac build add `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"`.
+Engine test: target `engine_test` (prints PASS/FAIL); demo renderer: `render_demo voice.wav folder/`.
 
-## Come si usa
+## How to use it
 
-Mettilo su una traccia con la voce (o qualsiasi suono: batterie, synth, field recording).
-In Ableton Live, per suonarlo col MIDI: crea una traccia MIDI e mandala al plugin (MIDI To → traccia della voce → SQRT speak).
+Put it on a track with a voice (or any sound: drums, synths, field recordings).
+In Ableton Live, to play it with MIDI: create a MIDI track and route it to the plugin (MIDI To → voice track → SQRT speak).
 
-- **PROGRAM**: 10 preset (Speak & Spell, Robot monotone, Speaking toy, Whisper, Vocoder, Talkbox, Chip choir,
-  Freeze loop, Sample & hold, Drone talk). Quelli con (MIDI) suonano solo quando premi dei tasti.
-- **TALK** (il display): a sinistra le formanti che il codec sta suonando, che scorrono nel tempo (spettrogramma
-  retinato a 1 bit); a destra l'inviluppo del frame attuale, sullo stesso asse delle frequenze. Sopra: voiced/unvoiced,
-  pitch in ingresso, pitch e nota suonata, livello. Col freeze attivo compare FROZEN e la posizione nel loop.
+- **PROGRAM**: 10 presets (Speak & Spell, Robot monotone, Speaking toy, Whisper, Vocoder, Talkbox, Chip choir,
+  Freeze loop, Sample & hold, Drone talk). The ones marked (MIDI) only sound while you hold keys.
+- **TALK** (the display): on the left the formants the codec is playing, scrolling in time (1-bit dithered
+  spectrogram); on the right the envelope of the current frame, on the same frequency axis. Above: voiced/unvoiced,
+  input pitch, played pitch and note, level. With freeze on it shows FROZEN and the position in the loop.
 
 **Voice**
-- **MODEL**: *Speak&Spell* = emulazione a interi del chip TI **TMC0281** (TMS5100), quello del Speak & Spell 1979:
-  tabelle ROM vere (energia 4 bit, pitch 5 bit, K1–K10 a 5/5/4/4/4/4/4/3/3/3 bit, chirp di 52 campioni, decappate e
-  verificate dal progetto MAME), frame da 25 ms in 8 periodi di interpolazione con gli shift del chip, inibizione
-  dell'interpolazione nei passaggi voiced/unvoiced/silenzio, K5–K10 azzerati sulle consonanti, rumore LFSR, aritmetica a
-  14 bit con overflow e uscita analogica a 8 bit con clipping, DAC a 8 kHz senza filtro. Campione per campione uguale al
-  core TMS5110 di MAME (test incluso). La voce in ingresso viene codificata in tempo reale nei parametri del chip come fanno
-  gli encoder per questi chip (python_wizard / BlueWizard): pre-enfasi 0,9373, finestra di Hamming da 50 ms, coefficienti
-  sul valore più vicino della ROM, energia dal residuo, unvoiced quando k1 ≥ 0,3. *LPC-10* = codec 8 kHz 10 poli in virgola
-  mobile, senza quantizzazione. *Hi-Fi* = 22 kHz, 24 poli: vocoder pulito, molto più intelligibile.
-- **WAVE**: l'oscillatore. *Chirp* = il "ronzio" del chip TI (in Speak&Spell è la ROM del chirp originale),
-  *Pulse* = treno di impulsi piatto (LPC classico), *Saw* = dente di sega (vocoder analogico).
-- **NOISE**: 0 = naturale (rumore solo sulle consonanti). Verso +100% aggiunge fiato fino al sussurro.
-  Verso -100% anche le consonanti diventano ronzio (robot che "canta" tutto).
+- **MODEL**: *Speak&Spell* = integer emulation of the TI **TMC0281** (TMS5100) chip, the one in the 1979 Speak & Spell:
+  real ROM tables (4-bit energy, 5-bit pitch, K1–K10 at 5/5/4/4/4/4/4/3/3/3 bits, 52-sample chirp, decapped and
+  verified by the MAME project), 25 ms frames in 8 interpolation periods with the chip's shifts, interpolation
+  inhibit on voiced/unvoiced/silence transitions, K5–K10 zeroed on consonants, LFSR noise, 14-bit arithmetic with
+  overflow and 8-bit clipped analog output, 8 kHz DAC with no filter. Sample-for-sample identical to MAME's TMS5110
+  core (test included). The incoming voice is encoded into the chip parameters in real time, the way encoders for these
+  chips do it (python_wizard / BlueWizard): pre-emphasis 0.9373, 50 ms Hamming window, coefficients snapped to the
+  nearest ROM value, energy from the residual, unvoiced when k1 ≥ 0.3. *LPC-10* = 8 kHz 10-pole floating-point codec,
+  no quantisation. *Hi-Fi* = 22 kHz, 24 poles: a clean vocoder, much more intelligible.
+- **WAVE**: the oscillator. *Chirp* = the "buzz" of the TI chip (in Speak&Spell it is the original chirp ROM),
+  *Pulse* = flat pulse train (classic LPC), *Saw* = sawtooth (analog vocoder).
+- **NOISE**: 0 = natural (noise only on consonants). Towards +100% it adds breath up to a whisper.
+  Towards -100% consonants also become buzz (a robot that "sings" everything).
 
 **Pitch**
-- **SOURCE**: *Track* = l'oscillatore segue il pitch della voce. *MIDI* = le note che suoni decidono il pitch
-  (fino a 8 note: accordi da vocoder). Senza note premute le vocali tacciono e passano solo le consonanti.
-- **PITCH**: trasposizione in semitoni (±24).
-- **TRACKING**: quanta intonazione della voce resta. 100% = la segue tutta, 0 = monotono. In Track a 0 suona fisso su
-  C3 (+ PITCH); in MIDI a 0 suona esattamente la nota, salendo aggiunge le inflessioni della voce attorno alla nota.
-- **DETUNE**: un secondo oscillatore per voce, stonato di ± metà del valore (0–100 cent): coro, battimenti.
-- **BEND**: range del pitch bend in MIDI.
+- **SOURCE**: *Track* = the oscillator follows the pitch of the voice. *MIDI* = the notes you play set the pitch
+  (up to 8 notes: vocoder chords). With no keys held the vowels are silent and only consonants pass.
+- **PITCH**: transposition in semitones (±24).
+- **TRACKING**: how much of the voice's intonation is kept. 100% = follows it fully, 0 = monotone. In Track at 0 it plays
+  a fixed C3 (+ PITCH); in MIDI at 0 it plays exactly the note, and turning it up adds the voice's inflections around the note.
+- **DETUNE**: a second oscillator per voice, detuned by ± half the value (0–100 cents): chorus, beating.
+- **BEND**: MIDI pitch-bend range.
 
 **Frames**
-- **RATE**: quante volte al secondo la voce viene analizzata (1–250). Il chip usava 40 (frame da 25 ms).
-  Basso = parlato a scatti, robotico; alto = più fluido.
-- **SYNC**: aggancia i frame al tempo del DAW (1 bar … 1/64, terzine). Con il DAW in play i frame cadono sulla griglia.
-- **SMOOTH**: 100% = i parametri scivolano da un frame all'altro (in Speak&Spell con l'interpolazione del chip);
-  0 = saltano (sample & hold, glitch; in Speak&Spell sotto il 50% il chip lavora sempre "inibito"). Con SYNC lento e SMOOTH 0 la voce diventa una sequenza di vocali a tempo.
-- **GATE**: sotto questa soglia i frame sono silenzio.
+- **RATE**: how many times per second the voice is analysed (1–250). The chip used 40 (25 ms frames).
+  Low = choppy, robotic speech; high = smoother.
+- **SYNC**: locks frames to the DAW tempo (1 bar … 1/64, triplets). With the DAW playing, frames fall on the grid.
+- **SMOOTH**: 100% = parameters glide from one frame to the next (in Speak&Spell with the chip's interpolation);
+  0 = they jump (sample & hold, glitch; in Speak&Spell below 50% the chip always runs "inhibited"). With slow SYNC and
+  SMOOTH 0 the voice becomes a tempo-synced sequence of vowels.
+- **GATE**: frames below this threshold are silent.
 
-**Freeze** — il freezing delle formanti a tempo
-- **FREEZE**: congela le formanti (cioè la vocale) e il voiced/unvoiced; pitch e volume continuano a seguire l'ingresso.
-- **LENGTH**: *Hold* = tiene un solo frame. Da 1/16 a 2 bars = prende le formanti degli ultimi N beat e le ripete in loop
-  agganciate al beat (stessa posizione nella battuta), finché il freeze resta acceso. Cambiare LENGTH col freeze attivo
-  ricattura il loop.
+**Freeze** — tempo-synced formant freezing
+- **FREEZE**: freezes the formants (i.e. the vowel) and voiced/unvoiced; pitch and level keep following the input.
+- **LENGTH**: *Hold* = keeps a single frame. From 1/16 to 2 bars = takes the formants of the last N beats and loops them
+  locked to the beat (same position in the bar) while freeze stays on. Changing LENGTH with freeze on recaptures the loop.
 
-**Output**: **MIX** dry/wet (il dry è ritardato della latenza, quindi resta in fase), **OUTPUT** in dB.
+**Output**: **MIX** dry/wet (the dry signal is delayed by the latency so it stays in phase), **OUTPUT** in dB.
 
-## Struttura
+## Structure
 
 ```
- ingresso (stereo → mono) ─► resampler a 8 kHz / 22.05 kHz ─┬─► buffer di analisi
-                                                            │
-     ogni frame (1/RATE s, o a tempo):  finestra 30 ms ─► pre-enfasi ─► autocorrelazione ─► Levinson-Durbin
-                                         → coefficienti di riflessione k1..kN (formanti) + potenza residua (volume)
-                                        YIN su copia passa-basso a ~8 kHz → pitch e periodicità → voiced/unvoiced
-                                        (Speak&Spell: codifica nei parametri della ROM del TMC0281 → emulazione del chip)
-                                        freeze: k e voiced presi dal loop agganciato al beat
-                                                            │ interpolazione tra frame (SMOOTH)
-                                                            ▼
- pitch (Track: dalla voce; MIDI: note + bend) ─► oscillatori chirp/pulse/saw (+ detune) ─┐
- rumore (bianco o LFSR) ─────────────────────────────────────────────────────────────────┴─► filtro lattice all-pole
-                                                                       ─► de-enfasi ─► resampler alla frequenza dell'host
+ input (stereo → mono) ─► resampler to 8 kHz / 22.05 kHz ─┬─► analysis buffer
+                                                          │
+     every frame (1/RATE s, or synced):  30 ms window ─► pre-emphasis ─► autocorrelation ─► Levinson-Durbin
+                                         → reflection coefficients k1..kN (formants) + residual power (level)
+                                        YIN on a low-passed copy at ~8 kHz → pitch and periodicity → voiced/unvoiced
+                                        (Speak&Spell: encoding into TMC0281 ROM parameters → chip emulation)
+                                        freeze: k and voicing taken from the beat-locked loop
+                                                          │ interpolation between frames (SMOOTH)
+                                                          ▼
+ pitch (Track: from the voice; MIDI: notes + bend) ─► chirp/pulse/saw oscillators (+ detune) ─┐
+ noise (white or LFSR) ───────────────────────────────────────────────────────────────────────┴─► all-pole lattice filter
+                                                                       ─► de-emphasis ─► resampler to the host rate
 ```
 
-- `src/lpc_analysis.*`: Levinson-Durbin, finestra, lag window, YIN.
-- `src/lpc_engine.*`: il motore (frame clock, freeze, voci MIDI, eccitazione, lattice, modelli, encoder per il chip).
-- `src/tms_chip.*`: emulazione a interi del TMC0281 (Speak & Spell).
-- `src/resampler.*`: resampler sinc-Kaiser frazionario. Latenza 2,6–2,7 ms, uguale per tutti i modelli
-  (l'host non la vede cambiare quando cambi MODEL).
-- `plugin/`: processor (16 parametri, 10 programmi), editor 1-bit come Sqrt machine e SQRT sampler.
-- `test/engine_test.cpp`: confronto bit-exact del chip col core MAME (`test/mame_tms5110_ref.h`), Levinson su AR(2), pitch su vocali sintetiche, formanti di /a/ e /i/, tracking, MIDI,
-  silenzio, voiced/unvoiced, clock dei frame (libero e a tempo), freeze hold e loop a tempo, tutti i modelli a
-  44.1/48/96 kHz, fuzz. CPU misurata su Linux: ~0,5% di un core (Speak&Spell), ~1,7% (Hi-Fi con 8 voci e detune).
-- `test/plugin_check.cpp`: tutti i programmi, MIDI, stato, PNG dell'editor (`demo/editor.png`).
+- `src/lpc_analysis.*`: Levinson-Durbin, window, lag window, YIN.
+- `src/lpc_engine.*`: the engine (frame clock, freeze, MIDI voices, excitation, lattice, models, chip encoder).
+- `src/tms_chip.*`: integer emulation of the TMC0281 (Speak & Spell).
+- `src/resampler.*`: fractional sinc-Kaiser resampler. Latency 2.6–2.7 ms, the same for every model
+  (the host never sees it change when you switch MODEL).
+- `plugin/`: processor (16 parameters, 10 programs), 1-bit editor in the same style as SQRT machine and SQRT sampler.
+- `test/engine_test.cpp`: bit-exact comparison of the chip with the MAME core (`test/mame_tms5110_ref.h`), Levinson on
+  AR(2), pitch on synthetic vowels, formants of /a/ and /i/, tracking, MIDI, silence, voiced/unvoiced, frame clock (free
+  and synced), freeze hold and synced loop, all models at 44.1/48/96 kHz, fuzz. CPU measured on Linux: ~0.5% of a core
+  (Speak&Spell), ~1.7% (Hi-Fi with 8 voices and detune).
+- `test/plugin_check.cpp`: all programs, MIDI, state, editor PNG (`demo/editor.png`).
 
-## Quanto è fedele il modello Speak&Spell
+## How faithful the Speak&Spell model is
 
-- Con RATE 40 Hz, SYNC Off, SMOOTH ≥ 50%, SOURCE Track, TRACKING 100%, PITCH 0, DETUNE 0, NOISE 0, WAVE Chirp il suono
-  esce dal percorso esatto del chip: stesso campione del core MAME per gli stessi parametri. Gli altri controlli
-  modificano i parametri come farebbe un chip "moddato" (pitch fuori tabella a campioni interi, frame più lunghi o corti,
-  più eccitazioni sommate per gli accordi MIDI).
-- Il pitch in Track viene arrotondato alla tabella del chip (periodi 41–153 campioni, cioè 52–195 Hz) quando ci sta,
-  come nei dati originali; fuori da quell'intervallo usa periodi interi.
-- Quello che non può essere uguale: la voce. Le parole del Speak & Spell le ha registrate e codificate TI (con analisi
-  offline e ritocchi a mano); qui la codifica è in tempo reale sulla voce che entra. L'altoparlante del giocattolo non è
-  emulato: l'uscita è quella elettrica del chip.
-- Tabelle e loop di sintesi vengono dal core TMS5110 di MAME (licenza BSD-3, vedi `LICENSE-MAME-BSD3.txt`).
-- Le demo in `demo/` sono fatte da una voce sintetica (espeak), perché nel container non avevo una voce registrata.
+- With RATE 40 Hz, SYNC Off, SMOOTH ≥ 50%, SOURCE Track, TRACKING 100%, PITCH 0, DETUNE 0, NOISE 0, WAVE Chirp the sound
+  comes out of the exact chip path: the same samples as the MAME core for the same parameters. The other controls
+  change the parameters the way a "modded" chip would (off-table pitch in whole samples, longer or shorter frames,
+  several excitations summed for MIDI chords).
+- In Track the pitch is snapped to the chip's table (periods 41–153 samples, i.e. 52–195 Hz) when it fits,
+  as in the original data; outside that range it uses whole-sample periods.
+- What cannot be identical: the voice. The Speak & Spell words were recorded and encoded by TI (with offline analysis
+  and hand editing); here the encoding is done in real time on the incoming voice. The toy's speaker is not
+  emulated: the output is the chip's electrical output.
+- Tables and synthesis loop come from MAME's TMS5110 core (BSD-3 licence, see `LICENSE-MAME-BSD3.txt`).
+- The demos in `demo/` use a synthetic voice (espeak).
